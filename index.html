@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>מונה קאפהד ללייב</title>
+    <style>
+        /* --- עיצוב כללי ולוח בקרה --- */
+        body.panel-mode {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #2b2b2b;
+            color: #f4f4f4;
+            text-align: center;
+            margin: 0;
+            padding: 20px;
+        }
+        .panel-mode h1 { color: #e74c3c; font-size: 2.5em; }
+        .panel-mode .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 20px;
+            max-width: 1000px;
+            margin: 0 auto;
+        }
+        .panel-mode .card {
+            background-color: #3d3d3d;
+            border-radius: 12px;
+            padding: 20px;
+            box-shadow: 0 6px 12px rgba(0,0,0,0.3);
+        }
+        .panel-mode .boss-name { color: #f1c40f; margin-bottom: 10px; }
+        .panel-mode .count {
+            font-size: 3em; font-weight: bold; color: #e74c3c;
+            background: #2b2b2b; border-radius: 8px; padding: 10px; margin: 15px 0;
+        }
+        .panel-mode .controls { display: flex; gap: 10px; margin-bottom: 15px; }
+        .panel-mode button {
+            border: none; padding: 12px 20px; border-radius: 8px;
+            cursor: pointer; font-size: 1.1em; font-weight: bold;
+        }
+        .panel-mode button.add { background-color: #e74c3c; color: white; flex-grow: 1; }
+        .panel-mode button.minus { background-color: #7f8c8d; color: white; width: 50px; }
+        .panel-mode button.copy-link {
+            background-color: #3498db; color: white; width: 100%; font-size: 0.9em;
+        }
+
+        /* --- עיצוב לתצוגת הסטרים (OBS Overlay) --- */
+        body.overlay-mode {
+            background-color: transparent; /* רקע שקוף ל-OBS */
+            margin: 0;
+            overflow: hidden;
+            font-family: 'Impact', 'Segoe UI Black', sans-serif;
+        }
+        .overlay-mode .stream-container {
+            display: inline-flex;
+            align-items: center;
+            gap: 15px;
+            padding: 10px 20px;
+            background: rgba(0, 0, 0, 0.6); /* רקע חצי שקוף מאחורי הטקסט */
+            border-radius: 15px;
+            border: 3px solid #f1c40f;
+        }
+        .overlay-mode .stream-icon {
+            font-size: 40px;
+        }
+        .overlay-mode .stream-text {
+            color: #ffffff;
+            font-size: 45px;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            text-shadow: 
+                -2px -2px 0 #000,  
+                 2px -2px 0 #000,
+                -2px  2px 0 #000,
+                 2px  2px 0 #000,
+                 4px  4px 0px rgba(0,0,0,0.8); /* קו מתאר וצללית שחורה לקריאות מקסימלית */
+        }
+        .overlay-mode .stream-count {
+            color: #e74c3c;
+            font-size: 55px;
+            text-shadow: 
+                -2px -2px 0 #000,  
+                 2px -2px 0 #000,
+                -2px  2px 0 #000,
+                 2px  2px 0 #000,
+                 4px  4px 0px rgba(0,0,0,0.8);
+        }
+
+        /* הסתרת אלמנטים לפי מצב התצוגה */
+        .show-in-panel { display: none; }
+        .show-in-overlay { display: none; }
+        body.panel-mode .show-in-panel { display: block; }
+        body.overlay-mode .show-in-overlay { display: block; }
+    </style>
+</head>
+<body>
+
+    <div id="panel-ui" class="show-in-panel">
+        <h1>💀 לוח בקרה - מונה קאפהד 💀</h1>
+        <div class="grid" id="boss-container"></div>
+    </div>
+
+    <div id="overlay-ui" class="show-in-overlay">
+        <div class="stream-container">
+            <span class="stream-icon">💀</span>
+            <span class="stream-text" id="stream-boss-name">DEATHS:</span>
+            <span class="stream-count" id="stream-count">0</span>
+        </div>
+    </div>
+
+    <script>
+        const bosses = [
+            { id: 'rootpack', name: 'The Root Pack' },
+            { id: 'goopy', name: 'Goopy Le Grande' },
+            { id: 'hilda', name: 'Hilda Berg' },
+            { id: 'cagney', name: 'Cagney Carnation' },
+            { id: 'grim', name: 'Grim Matchstick' },
+            { id: 'kingdice', name: 'King Dice' },
+            { id: 'devil', name: 'The Devil' }
+        ];
+
+        // בדיקה האם אנחנו בלוח הבקרה או בתצוגת OBS
+        const urlParams = new URLSearchParams(window.location.search);
+        const overlayBossId = urlParams.get('boss');
+
+        if (overlayBossId) {
+            // --- מצב תצוגת סטרים (OBS) ---
+            document.body.classList.add('overlay-mode');
+            
+            const boss = bosses.find(b => b.id === overlayBossId);
+            if(boss) {
+                // אופציונלי: אפשר להציג את שם הבוס בלייב. כרגע מראה "DEATHS:"
+                // document.getElementById('stream-boss-name').innerText = boss.name + " DEATHS:"; 
+            }
+
+            // פונקציה לעדכון המספר מהזיכרון
+            function updateStreamCount() {
+                const deaths = localStorage.getItem('cuphead_deaths_' + overlayBossId) || 0;
+                document.getElementById('stream-count').innerText = deaths;
+            }
+
+            updateStreamCount();
+            // בדיקת עדכונים כל חצי שנייה (עובד מצוין ב-OBS מול קבצים מקומיים)
+            setInterval(updateStreamCount, 500);
+
+        } else {
+            // --- מצב לוח בקרה ---
+            document.body.classList.add('panel-mode');
+            const container = document.getElementById('boss-container');
+            const baseUrl = window.location.href.split('?')[0];
+            
+            bosses.forEach(boss => {
+                let deaths = localStorage.getItem('cuphead_deaths_' + boss.id) || 0;
+                const obsLink = baseUrl + '?boss=' + boss.id;
+
+                const card = document.createElement('div');
+                card.className = 'card';
+                card.innerHTML = `
+                    <h2 class="boss-name">${boss.name}</h2>
+                    <div class="count" id="count-${boss.id}">${deaths}</div>
+                    <div class="controls">
+                        <button class="add" onclick="addDeath('${boss.id}')">מתתי שוב 💀</button>
+                        <button class="minus" onclick="removeDeath('${boss.id}')">➖</button>
+                    </div>
+                    <button class="copy-link" onclick="copyLink('${obsLink}')">🔗 העתק קישור ל-OBS</button>
+                `;
+                container.appendChild(card);
+            });
+        }
+
+        // פונקציות של לוח הבקרה
+        function addDeath(id) {
+            let current = parseInt(localStorage.getItem('cuphead_deaths_' + id) || 0);
+            current++;
+            localStorage.setItem('cuphead_deaths_' + id, current);
+            document.getElementById('count-' + id).innerText = current;
+        }
+
+        function removeDeath(id) {
+            let current = parseInt(localStorage.getItem('cuphead_deaths_' + id) || 0);
+            if (current > 0) {
+                current--;
+                localStorage.setItem('cuphead_deaths_' + id, current);
+                document.getElementById('count-' + id).innerText = current;
+            }
+        }
+
+        function copyLink(link) {
+            navigator.clipboard.writeText(link).then(() => {
+                alert("הקישור הועתק! הדבק אותו כמקור Browser ב-OBS.");
+            }).catch(err => {
+                prompt("העתק את הקישור הזה ל-OBS:", link);
+            });
+        }
+    </script>
+
+</body>
+</html>
